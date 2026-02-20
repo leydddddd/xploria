@@ -55,6 +55,8 @@ dependencies:
   # Share Plus for sharing files via system share sheet
   share_plus: ^10.0.0
 
+  device_info_plus: ^9.0.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

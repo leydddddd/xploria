@@ -2,9 +2,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
+import 'download_helper.dart';
 
 /// Custom widget for syntax highlighted Python code
 class PythonCodeHighlighter extends StatelessWidget {
@@ -255,158 +254,19 @@ class _PythonCodePreviewScreenState extends State<PythonCodePreviewScreen> {
   }
 
   Future<void> _downloadPythonCode(BuildContext context) async {
-    try {
-      if (widget.pythonCode.isEmpty) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('No code to download'),
-              backgroundColor: Colors.orange,
-            ),
-          );
-        }
-        return;
-      }
-
-      // Request storage permissions (Android 13+ compatible)
-      bool hasPermission = false;
-      String permissionType = '';
-
-      if (Platform.isAndroid) {
-        // Android 13+ (API 33+) uses granular permissions
-        final androidVersion = int.tryParse(Platform.version) ?? 0;
-
-        if (androidVersion >= 33) {
-          // For Android 13+, try multiple granular permissions
-          // Try manage external storage first (full access)
-          final manageStatus = await Permission.manageExternalStorage.request();
-          hasPermission = manageStatus.isGranted;
-          permissionType = 'Manage External Storage';
-
-          // If not granted, try photos permission (for file access)
-          if (!hasPermission) {
-            final photosStatus = await Permission.photos.request();
-            hasPermission = photosStatus.isGranted;
-            permissionType = 'Photos/Media';
-          }
-
-          // If still not granted, try videos permission
-          if (!hasPermission) {
-            final videosStatus = await Permission.videos.request();
-            hasPermission = videosStatus.isGranted;
-            permissionType = 'Videos';
-          }
-
-          // If still not granted, try files permission (Android 11+)
-          if (!hasPermission && androidVersion >= 30) {
-            final filesStatus = await Permission.manageExternalStorage
-                .request();
-            hasPermission = filesStatus.isGranted;
-            permissionType = 'Files and Media';
-          }
-        } else {
-          // Android 12 and below - use storage permission
-          final status = await Permission.storage.request();
-          hasPermission = status.isGranted;
-          permissionType = 'Storage';
-        }
-      } else if (Platform.isIOS) {
-        // iOS doesn't need explicit storage permission for app documents
-        hasPermission = true;
-      } else {
-        // Other platforms (web, desktop)
-        hasPermission = true;
-      }
-
-      if (!hasPermission) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Storage permission denied. Please allow $permissionType access to save files.',
-              ),
-              backgroundColor: Colors.red,
-              duration: const Duration(seconds: 5),
-              action: SnackBarAction(
-                label: 'Open Settings',
-                textColor: Colors.white,
-                onPressed: openAppSettings,
-              ),
-            ),
-          );
-        }
-        return;
-      }
-
-      // Use saved directory path or default to Downloads
-      Directory directory;
-      if (_selectedDirectoryPath != null) {
-        // Use Downloads directory by default
-        directory =
-            _downloadsDir ?? Directory('${Platform.pathSeparator}Downloads');
-      } else {
-        directory = Directory(_selectedDirectoryPath!);
-      }
-
-      // Verify directory exists and is writable
-      if (!await directory.exists()) {
-        await directory.create(recursive: true);
-      }
-
-      // Generate unique filename with timestamp
-      final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final file = File('${directory.path}/program_$timestamp.py');
-      await file.writeAsString(widget.pythonCode);
-
+    if (widget.pythonCode.isEmpty) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Saved to ${file.path}'),
-            backgroundColor: Colors.green,
-            duration: const Duration(seconds: 4),
-            action: SnackBarAction(
-              label: 'Change Folder',
-              textColor: Colors.white,
-              onPressed: () {
-                setState(() {
-                  _selectedDirectoryPath = null;
-                });
-              },
-            ),
+          const SnackBar(
+            content: Text('No code to download'),
+            backgroundColor: Colors.orange,
           ),
         );
       }
-    } on FileSystemException catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('File system error: ${e.message}'),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 3),
-            action: SnackBarAction(
-              label: 'Retry',
-              textColor: Colors.white,
-              onPressed: () => _downloadPythonCode(context),
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to save: $e'),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 3),
-            action: SnackBarAction(
-              label: 'Retry',
-              textColor: Colors.white,
-              onPressed: () => _downloadPythonCode(context),
-            ),
-          ),
-        );
-      }
+      return;
     }
+
+    await DownloadHelper.downloadPythonCode(context, widget.pythonCode);
   }
 
   Future<void> _sharePythonCode(BuildContext context) async {
