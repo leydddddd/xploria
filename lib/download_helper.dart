@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,39 @@ class DownloadHelper {
     BuildContext context,
     String pythonCode,
   ) async {
+    // Normalize and prepare content for Raspberry Pi execution
+    String _preparePythonContent(String raw) {
+      // Remove BOM if present
+      String s = raw.replaceAll('\uFEFF', '');
+      // Normalize CRLF to LF
+      s = s.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+      // Trim trailing spaces on each line
+      s = s
+          .split('\n')
+          .map((l) => l.replaceAll(RegExp(r"\s+"), ' ').trimRight())
+          .join('\n');
+      // Ensure file ends with a single newline
+      if (!s.endsWith('\n')) s = '$s\n';
+      // Add UTF-8 coding comment if not present
+      if (!s.startsWith('#') || !s.startsWith('#!')) {
+        // no-op here; we'll prepend shebang below
+      }
+      return s;
+    }
+
+    // Ensure shebang + coding header for Python3
+    String _finalizePythonContent(String raw) {
+      String content = _preparePythonContent(raw);
+      const shebang = '#!/usr/bin/env python3\n';
+      const coding = '# -*- coding: utf-8 -*-\n';
+
+      // If shebang already present, keep it
+      if (content.startsWith('#!')) return content;
+
+      // Prepend shebang and coding comment
+      return '$shebang$coding\n$content';
+    }
+
     try {
       // Primary flow on Android: use SAF picker to let the user choose a folder
       if (Platform.isAndroid) {
@@ -29,7 +63,7 @@ class DownloadHelper {
                 .invokeMethod('saveFileToTree', {
                   'treeUri': treeUri,
                   'filename': fileName,
-                  'content': pythonCode,
+                  'content': _finalizePythonContent(pythonCode),
                   'mimeType': 'text/x-python',
                 });
 
@@ -54,7 +88,7 @@ class DownloadHelper {
               final dynamic res = await platform
                   .invokeMethod('saveFileToDownloads', {
                     'filename': fileNameFallback,
-                    'content': pythonCode,
+                    'content': _finalizePythonContent(pythonCode),
                     'mimeType': 'text/x-python',
                   });
               if (res != null) {
@@ -91,12 +125,17 @@ class DownloadHelper {
       final String filePath = '${downloadsDir.path}/$fileName';
 
       final File file = File(filePath);
-      await file.writeAsString(pythonCode);
+      await file.writeAsString(
+        _finalizePythonContent(pythonCode),
+        encoding: Utf8Codec(),
+      );
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Saved to Downloads: $fileName'),
+            content: Text(
+              'Saved to Downloads: $fileName (includes #!/usr/bin/env python3)',
+            ),
             duration: const Duration(seconds: 3),
           ),
         );
