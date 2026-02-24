@@ -38,11 +38,20 @@ class MonitorScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('IoT Monitoring', style: TextStyle(fontWeight: FontWeight.w500)),
+        title: const Text(
+          'IoT Monitoring',
+          style: TextStyle(fontWeight: FontWeight.w500),
+        ),
         actions: [
-          IconButton.filledTonal(onPressed: () {}, icon: const Icon(Icons.notifications_outlined)),
+          IconButton.filledTonal(
+            onPressed: () {},
+            icon: const Icon(Icons.notifications_outlined),
+          ),
           const SizedBox(width: 8),
-          IconButton(onPressed: () {}, icon: const Icon(Icons.settings_outlined)),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.settings_outlined),
+          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -52,23 +61,43 @@ class MonitorScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 16),
-            Text("Devices", style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(
+              "Devices",
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 12),
-            
+
             // Devices Horizontal List
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  _buildDeviceChip("Smart Green House", Icons.eco, true, colorScheme.primaryContainer),
-                  _buildDeviceChip("Smart City Hub", Icons.hub, true, colorScheme.secondaryContainer),
-                  _buildDeviceChip("Warehouse Node", Icons.warehouse, false, colorScheme.surfaceContainerHighest),
+                  _buildDeviceChip(
+                    "Smart Green House",
+                    Icons.eco,
+                    true,
+                    colorScheme.primaryContainer,
+                  ),
+                  _buildDeviceChip(
+                    "Smart City Hub",
+                    Icons.hub,
+                    true,
+                    colorScheme.secondaryContainer,
+                  ),
+                  _buildDeviceChip(
+                    "Warehouse Node",
+                    Icons.warehouse,
+                    false,
+                    colorScheme.surfaceContainerHighest,
+                  ),
                 ],
               ),
             ),
 
             const SizedBox(height: 24),
-            
+
             // Sensor Overview Grid
             GridView.count(
               shrinkWrap: true,
@@ -78,23 +107,43 @@ class MonitorScreen extends StatelessWidget {
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
               children: [
-                _buildSensorCard("Temperature", "28°C", Icons.thermostat, Colors.orange),
-                _buildSensorCard("Humidity", "65%", Icons.water_drop, Colors.blue),
-                _buildSensorCard("Light", "850 lux", Icons.light_mode, Colors.amber),
+                _buildSensorCard(
+                  "Temperature",
+                  "28°C",
+                  Icons.thermostat,
+                  Colors.orange,
+                ),
+                _buildSensorCard(
+                  "Humidity",
+                  "65%",
+                  Icons.water_drop,
+                  Colors.blue,
+                ),
+                _buildSensorCard(
+                  "Light",
+                  "850 lux",
+                  Icons.light_mode,
+                  Colors.amber,
+                ),
                 _buildSensorCard("Power", "12.5W", Icons.bolt, Colors.purple),
               ],
             ),
 
             const SizedBox(height: 24),
-            
+
             // Real-time Data Chart Section
-            Text("Real-time Data", style: Theme.of(context).textTheme.titleSmall),
+            Text(
+              "Real-time Data",
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
             const SizedBox(height: 12),
             Card(
               elevation: 0,
               // ignore: deprecated_member_use
-              color: colorScheme.surfaceContainerHighest.withOpacity(0.3),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              color: colorScheme.surfaceContainerHighest.withAlpha(77),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
               child: Container(
                 height: 200,
                 padding: const EdgeInsets.all(20),
@@ -104,7 +153,23 @@ class MonitorScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: List.generate(15, (index) {
                     // Mock bar chart
-                    double height = [40, 60, 45, 80, 50, 90, 70, 85, 60, 95, 55, 75, 65, 85, 40][index].toDouble();
+                    double height = [
+                      40,
+                      60,
+                      45,
+                      80,
+                      50,
+                      90,
+                      70,
+                      85,
+                      60,
+                      95,
+                      55,
+                      75,
+                      65,
+                      85,
+                      40,
+                    ][index].toDouble();
                     return Container(
                       width: 12,
                       height: height,
@@ -119,26 +184,64 @@ class MonitorScreen extends StatelessWidget {
             ),
 
             const SizedBox(height: 24),
-            
+
             // Control Buttons
             Row(
               children: [
-                Expanded(child: FilledButton.icon(onPressed: () {}, icon: const Icon(Icons.play_arrow), label: const Text("Run All"))),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () {},
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text("Run All"),
+                  ),
+                ),
                 const SizedBox(width: 8),
-                Expanded(child: FilledButton.tonalIcon(onPressed: () {}, icon: const Icon(Icons.pause), label: const Text("Pause"))),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () {},
+                    icon: const Icon(Icons.pause),
+                    label: const Text("Pause"),
+                  ),
+                ),
                 const SizedBox(width: 8),
-                IconButton.filled(onPressed: () {}, icon: const Icon(Icons.stop), style: IconButton.styleFrom(backgroundColor: colorScheme.error)),
+                IconButton.filled(
+                  onPressed: () {},
+                  icon: const Icon(Icons.stop),
+                  style: IconButton.styleFrom(
+                    backgroundColor: colorScheme.error,
+                  ),
+                ),
               ],
             ),
 
             const SizedBox(height: 32),
-            Text("Alerts", style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(
+              "Alerts",
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 12),
-            
+
             // Alerts List
-            _buildAlertItem("High temperature detected", "2m ago", Icons.warning_amber_rounded, colorScheme.error),
-            _buildAlertItem("Sensor offline", "15m ago", Icons.link_off, Colors.grey),
-            _buildAlertItem("Data synced", "30m ago", Icons.sync, colorScheme.primary),
+            _buildAlertItem(
+              "High temperature detected",
+              "2m ago",
+              Icons.warning_amber_rounded,
+              colorScheme.error,
+            ),
+            _buildAlertItem(
+              "Sensor offline",
+              "15m ago",
+              Icons.link_off,
+              Colors.grey,
+            ),
+            _buildAlertItem(
+              "Data synced",
+              "30m ago",
+              Icons.sync,
+              colorScheme.primary,
+            ),
             const SizedBox(height: 32),
           ],
         ),
@@ -146,7 +249,12 @@ class MonitorScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildDeviceChip(String name, IconData icon, bool isOnline, Color bgColor) {
+  Widget _buildDeviceChip(
+    String name,
+    IconData icon,
+    bool isOnline,
+    Color bgColor,
+  ) {
     return Container(
       margin: const EdgeInsets.only(right: 12),
       child: FilterChip(
@@ -160,7 +268,12 @@ class MonitorScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildSensorCard(String label, String value, IconData icon, Color color) {
+  Widget _buildSensorCard(
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+  ) {
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -174,8 +287,14 @@ class MonitorScreen extends StatelessWidget {
           children: [
             Icon(icon, color: color),
             const SizedBox(height: 4),
-            Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            Text(
+              value,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
           ],
         ),
       ),

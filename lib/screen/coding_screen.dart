@@ -1,0 +1,386 @@
+import 'package:flutter/material.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import '../function/js_bridge.dart';
+import '../function/upload_service.dart';
+import '../function/download_helper.dart';
+
+/// Programming/Coding Screen - Visual programming editor with blocks and Python code
+class CodingScreen extends StatefulWidget {
+  final bool enableWebView;
+
+  const CodingScreen({super.key, this.enableWebView = true});
+
+  @override
+  State<CodingScreen> createState() => _CodingScreenState();
+}
+
+class _CodingScreenState extends State<CodingScreen> {
+  late final WebViewController _controller;
+  bool _isVisualProgramming = true; // true = visual, false = Python CODE
+  String _currentPythonCode = '';
+  bool _isUploading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.enableWebView) {
+      _initializeWebView();
+    }
+  }
+
+  void _initializeWebView() {
+    final WebViewController controller = WebViewController();
+
+    controller
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0x00000000))
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (String url) {
+            _setupJavaScriptBridge(controller);
+          },
+        ),
+      )
+      ..loadFlutterAsset('assets/web/index.html');
+
+    setState(() {
+      _controller = controller;
+    });
+  }
+
+  void _setupJavaScriptBridge(WebViewController controller) {
+    // Inject shared JS bridge
+    controller.runJavaScript(jsBridgeScript);
+
+    controller.addJavaScriptChannel(
+      'FlutterBridge',
+      onMessageReceived: (JavaScriptMessage message) {
+        final msg = parseJsMessage(message.message);
+        if (msg == null) return;
+        final handler = msg['handler'] ?? msg['type'];
+        final data = msg['data'];
+        if (handler == 'pythonCodeChanged' && data is String) {
+          if (!mounted) return;
+          setState(() {
+            _currentPythonCode = data;
+          });
+        }
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    try {
+      _controller.clearCache();
+    } catch (_) {}
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'Programming',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        centerTitle: false,
+        actions: [
+          // Visual/Python Toggle
+          Container(
+            margin: const EdgeInsets.only(right: 8),
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildToggleButton('Visual', _isVisualProgramming, () {
+                  setState(() {
+                    _isVisualProgramming = true;
+                  });
+                }),
+                _buildToggleButton('Python', !_isVisualProgramming, () {
+                  _switchToPython();
+                }),
+              ],
+            ),
+          ),
+          // Save Button
+          IconButton.filledTonal(
+            onPressed: _saveCode,
+            icon: const Icon(Icons.save_outlined),
+            tooltip: 'Save',
+          ),
+          // Run Button
+          IconButton.filled(
+            onPressed: _runCode,
+            icon: const Icon(Icons.play_arrow),
+            tooltip: 'Run',
+          ),
+          // Upload Button
+          IconButton.filled(
+            onPressed: _isUploading ? null : _uploadCode,
+            icon: _isUploading
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.cloud_upload_outlined),
+            tooltip: 'Upload',
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: _isVisualProgramming
+          ? _buildVisualProgrammingLayout(colorScheme)
+          : _buildPythonCodeLayout(colorScheme),
+    );
+  }
+
+  Future<void> _switchToPython() async {
+    // Attempt to fetch Python code from the WebView before switching
+    if (widget.enableWebView) {
+      try {
+        // runJavaScriptReturningResult returns the JS result (may be quoted)
+        final result = await _controller.runJavaScriptReturningResult(
+          'generatePythonCode()',
+        );
+        String code = '';
+        if (result != null) {
+          code = result.toString();
+          // strip surrounding quotes if present
+          if (code.length >= 2 &&
+              ((code.startsWith('"') && code.endsWith('"')) ||
+                  (code.startsWith("'") && code.endsWith("'")))) {
+            code = code.substring(1, code.length - 1);
+          }
+        }
+        if (!mounted) return;
+        setState(() {
+          _currentPythonCode = code;
+          _isVisualProgramming = false;
+        });
+        return;
+      } catch (e) {
+        // fallback: just switch view and rely on JS bridge to push updates
+        if (!mounted) return;
+        setState(() {
+          _isVisualProgramming = false;
+        });
+        return;
+      }
+    }
+
+    // non-webview/test mode
+    setState(() {
+      _isVisualProgramming = false;
+    });
+  }
+
+  Widget _buildToggleButton(String label, bool isSelected, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? Theme.of(context).colorScheme.primary
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSelected
+                ? Colors.white
+                : Theme.of(context).colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w500,
+            fontSize: 12,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVisualProgrammingLayout(ColorScheme colorScheme) {
+    return Row(
+      children: [
+        // Center: Canvas/Editor
+        Expanded(
+          child: widget.enableWebView
+              ? WebViewWidget(controller: _controller)
+              : Container(
+                  alignment: Alignment.center,
+                  child: Text(
+                    'Editor disabled (test mode)',
+                    style: TextStyle(color: colorScheme.onSurfaceVariant),
+                  ),
+                ),
+        ),
+        // Right: Device Preview
+        Container(
+          width: 120,
+          color: colorScheme.surfaceContainerHighest.withAlpha(77),
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            children: [
+              Text(
+                'Device Preview',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.black,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.devices,
+                          color: colorScheme.primary,
+                          size: 32,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Raspberry Pi',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: Colors.white.withAlpha(179),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPythonCodeLayout(ColorScheme colorScheme) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Python Code',
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colorScheme.outline),
+              ),
+              child: SelectableText(
+                _currentPythonCode.isEmpty
+                    ? '# No code generated yet\n# Switch to Visual Programming to create blocks'
+                    : _currentPythonCode,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _saveCode() {
+    if (!validatePythonCode(_currentPythonCode)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No code to save'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    final sanitized = sanitizePythonCode(_currentPythonCode);
+    DownloadHelper.downloadPythonCode(context, sanitized);
+  }
+
+  void _runCode() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Running code on device...'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _uploadCode() async {
+    if (!validatePythonCode(_currentPythonCode)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No code to upload'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isUploading = true;
+    });
+
+    try {
+      final uploadService = UploadService();
+      final sanitized = sanitizePythonCode(_currentPythonCode);
+      final result = await uploadService.uploadPythonCode(
+        pythonCode: sanitized,
+      );
+
+      if (result.success && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Code uploaded successfully!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Upload failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+        });
+      }
+    }
+  }
+}

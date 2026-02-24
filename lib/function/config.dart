@@ -1,7 +1,9 @@
-/// App configuration file
-///
-/// This file contains all configurable settings for the Xploria app.
-/// Update these values according to your deployment environment.
+/*
+  App configuration file
+
+  This file contains all configurable settings for the Xploria app.
+  Update these values according to your deployment environment.
+*/
 
 class AppConfig {
   // API Configuration

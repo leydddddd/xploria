@@ -1,9 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:path_provider/path_provider.dart';
-import 'download_helper.dart';
+import '../function/download_helper.dart';
 
 /// Custom widget for syntax highlighted Python code
 class PythonCodeHighlighter extends StatelessWidget {
@@ -131,7 +129,6 @@ class PythonCodeHighlighter extends StatelessWidget {
       'help',
       'hex',
       'id',
-      'isinstance',
       'issubclass',
       'iter',
       'locals',
@@ -230,28 +227,7 @@ class PythonCodePreviewScreen extends StatefulWidget {
 }
 
 class _PythonCodePreviewScreenState extends State<PythonCodePreviewScreen> {
-  String? _selectedDirectoryPath;
-  Directory? _downloadsDir;
-
-  @override
-  void initState() {
-    super.initState();
-    _initializeDownloadsDir();
-  }
-
-  Future<void> _initializeDownloadsDir() async {
-    if (Platform.isAndroid) {
-      // Android Downloads directory
-      _downloadsDir = Directory('/storage/emulated/0/Download');
-    } else if (Platform.isIOS) {
-      // iOS Files app directory (no direct Downloads access)
-      _downloadsDir =
-          await getApplicationDocumentsDirectory() ?? Directory('/tmp');
-    } else {
-      // Desktop Downloads directory
-      _downloadsDir = Directory('${Platform.pathSeparator}Downloads');
-    }
-  }
+  // Downloads directory and selection handled by `DownloadHelper`; no local storage needed here.
 
   Future<void> _downloadPythonCode(BuildContext context) async {
     if (widget.pythonCode.isEmpty) {

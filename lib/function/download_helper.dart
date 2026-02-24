@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:xplorias/function/logger.dart';
 
 /// Helper class for downloading Python code using SAF first, then MediaStore, then direct write.
 class DownloadHelper {
@@ -13,16 +14,27 @@ class DownloadHelper {
     BuildContext context,
     String pythonCode,
   ) async {
+    if (pythonCode.trim().isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No code to save'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      return;
+    }
     // Normalize and prepare content for Raspberry Pi execution
-    String _preparePythonContent(String raw) {
+    String preparePythonContent(String raw) {
       // Remove BOM if present
       String s = raw.replaceAll('\uFEFF', '');
       // Normalize CRLF to LF
       s = s.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-      // Trim trailing spaces on each line
+      // Trim trailing spaces on each line but preserve internal spacing
       s = s
           .split('\n')
-          .map((l) => l.replaceAll(RegExp(r"\s+"), ' ').trimRight())
+          .map((l) => l.replaceAll(RegExp(r"[ \t]+$"), ''))
           .join('\n');
       // Ensure file ends with a single newline
       if (!s.endsWith('\n')) s = '$s\n';
@@ -34,8 +46,8 @@ class DownloadHelper {
     }
 
     // Ensure shebang + coding header for Python3
-    String _finalizePythonContent(String raw) {
-      String content = _preparePythonContent(raw);
+    String finalizePythonContent(String raw) {
+      String content = preparePythonContent(raw);
       const shebang = '#!/usr/bin/env python3\n';
       const coding = '# -*- coding: utf-8 -*-\n';
 
@@ -63,7 +75,7 @@ class DownloadHelper {
                 .invokeMethod('saveFileToTree', {
                   'treeUri': treeUri,
                   'filename': fileName,
-                  'content': _finalizePythonContent(pythonCode),
+                  'content': finalizePythonContent(pythonCode),
                   'mimeType': 'text/x-python',
                 });
 
@@ -76,19 +88,26 @@ class DownloadHelper {
                   ),
                 );
               }
-              debugPrint('✓ File saved (SAF): ${saveRes.toString()}');
+              Logger.info(
+                'File saved (SAF): ${saveRes.toString()}',
+                tag: 'download',
+              );
+              Metrics.increment('download_success');
               return;
             }
           } else {
             // User cancelled picker or no folder selected — fall back to MediaStore
-            debugPrint('User cancelled SAF picker, falling back to MediaStore');
+            Logger.info(
+              'User cancelled SAF picker, falling back to MediaStore',
+              tag: 'download',
+            );
             try {
               final String fileNameFallback =
                   'student_code_${DateTime.now().millisecondsSinceEpoch}.py';
               final dynamic res = await platform
                   .invokeMethod('saveFileToDownloads', {
                     'filename': fileNameFallback,
-                    'content': _finalizePythonContent(pythonCode),
+                    'content': finalizePythonContent(pythonCode),
                     'mimeType': 'text/x-python',
                   });
               if (res != null) {
@@ -99,17 +118,21 @@ class DownloadHelper {
                     ),
                   );
                 }
-                debugPrint(
-                  '✓ File saved (platform fallback): ${res.toString()}',
+                Logger.info(
+                  'File saved (platform fallback): ${res.toString()}',
+                  tag: 'download',
                 );
+                Metrics.increment('download_success');
                 return;
               }
             } catch (e) {
-              debugPrint('Platform fallback failed: $e');
+              Logger.warn('Platform fallback failed: $e', tag: 'download');
+              Metrics.increment('download_platform_fallback_failed');
             }
           }
         } catch (e) {
-          debugPrint('SAF flow failed, falling back: $e');
+          Logger.warn('SAF flow failed, falling back: $e', tag: 'download');
+          Metrics.increment('download_saf_failed');
         }
       }
 
@@ -125,10 +148,24 @@ class DownloadHelper {
       final String filePath = '${downloadsDir.path}/$fileName';
 
       final File file = File(filePath);
-      await file.writeAsString(
-        _finalizePythonContent(pythonCode),
-        encoding: Utf8Codec(),
-      );
+      try {
+        await file.writeAsString(
+          finalizePythonContent(pythonCode),
+          encoding: Utf8Codec(),
+        );
+      } catch (ioe) {
+        Logger.error('File write failed: $ioe', error: ioe, tag: 'download');
+        Metrics.increment('download_write_failures');
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to save file: $ioe'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -141,9 +178,11 @@ class DownloadHelper {
         );
       }
 
-      debugPrint('✓ File saved: $filePath');
+      Logger.info('File saved: $filePath', tag: 'download');
+      Metrics.increment('download_success');
     } catch (e) {
-      debugPrint('✗ Error: $e');
+      Logger.error('Download failed: $e', error: e, tag: 'download');
+      Metrics.increment('download_failures');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

@@ -1,13 +1,13 @@
-import 'dart:convert';
+import '../function/js_bridge.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
-import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
+// platform-specific wkwebview import removed (not required / not in pubspec)
 import 'package:share_plus/share_plus.dart';
-import 'config.dart';
-import 'upload_service.dart';
-import 'python_code_preview_screen.dart';
-import 'download_helper.dart';
+import '../function/config.dart' as config;
+import '../function/upload_service.dart';
+// removed unused import
+import '../function/download_helper.dart';
 
 class PxtEditorScreen extends StatefulWidget {
   const PxtEditorScreen({super.key});
@@ -18,7 +18,7 @@ class PxtEditorScreen extends StatefulWidget {
 
 class _PxtEditorScreenState extends State<PxtEditorScreen> {
   late final WebViewController _controller;
-  final UploadService _uploadService = UploadService();
+  late final UploadService _uploadService;
 
   bool _isLoading = true;
   String? _errorMessage;
@@ -28,26 +28,21 @@ class _PxtEditorScreenState extends State<PxtEditorScreen> {
   @override
   void initState() {
     super.initState();
+    _uploadService = UploadService();
     _initWebView();
   }
 
   void _initWebView() {
-    late final PlatformWebViewControllerCreationParams params;
-
-    if (WebViewPlatform.instance is WebKitWebViewPlatform) {
-      params = WebKitWebViewControllerCreationParams(
-        allowsInlineMediaPlayback: AppConfig.allowInlineMediaPlayback,
-        mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
-      );
-    } else {
-      params = const PlatformWebViewControllerCreationParams();
-    }
+    // Use default platform params. Platform-specific controller params
+    // (WebKit) are not referenced to keep the implementation compatible
+    // with the project's current pubspec and avoid conditional imports.
+    final params = const PlatformWebViewControllerCreationParams();
 
     final controller = WebViewController.fromPlatformCreationParams(params);
 
     controller
       ..setJavaScriptMode(
-        AppConfig.enableJavaScript
+        config.AppConfig.enableJavaScript
             ? JavaScriptMode.unrestricted
             : JavaScriptMode.disabled,
       )
@@ -69,7 +64,7 @@ class _PxtEditorScreenState extends State<PxtEditorScreen> {
 
     if (controller.platform is AndroidWebViewController) {
       AndroidWebViewController.enableDebugging(
-        AppConfig.enableWebViewDebugging,
+        config.AppConfig.enableWebViewDebugging,
       );
       (controller.platform as AndroidWebViewController)
           .setMediaPlaybackRequiresUserGesture(false);
@@ -79,7 +74,8 @@ class _PxtEditorScreenState extends State<PxtEditorScreen> {
   }
 
   void _injectJsBridge() {
-    _controller.runJavaScript('''
+    // Inject shared bridge first, then helper to extract Python code
+    _controller.runJavaScript('''$jsBridgeScript
       window.getPythonCode = function() {
         try {
           if (typeof Blockly !== 'undefined' && Blockly.Python) {
@@ -95,11 +91,12 @@ class _PxtEditorScreenState extends State<PxtEditorScreen> {
 
   void _onJsMessage(JavaScriptMessage msg) {
     try {
-      final data = jsonDecode(msg.message) as Map<String, dynamic>;
-      final type = data['type'] as String? ?? '';
-      final payload = data['data'] as Map<String, dynamic>?;
-      if (type == 'pythonCodeGenerated') {
-        setState(() => _currentPythonCode = payload?['code'] as String? ?? '');
+      final parsed = parseJsMessage(msg.message);
+      if (parsed == null) return;
+      final type = parsed['type'] ?? parsed['handler'];
+      final payload = parsed['data'];
+      if (type == 'pythonCodeGenerated' && payload is Map) {
+        setState(() => _currentPythonCode = payload['code'] as String? ?? '');
         _showCodeDialog(_currentPythonCode);
       }
     } catch (_) {}
@@ -116,52 +113,65 @@ class _PxtEditorScreenState extends State<PxtEditorScreen> {
     setState(() {
       _isUploading = true;
     });
+    if (!validatePythonCode(code)) {
+      setState(() => _isUploading = false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Invalid or empty code — upload cancelled'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    final sanitized = sanitizePythonCode(code);
     final result = await _uploadService.uploadPythonCode(
-      pythonCode: code,
+      pythonCode: sanitized,
       filename: 'program_${DateTime.now().millisecondsSinceEpoch}.py',
     );
     setState(() {
       _isUploading = false;
     });
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            result.success
-                ? 'Upload successful'
-                : 'Upload failed: ${result.message}',
-          ),
-          backgroundColor: result.success ? Colors.green : Colors.red,
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.success
+              ? 'Upload successful'
+              : 'Upload failed: ${result.message}',
         ),
-      );
-    }
+        backgroundColor: result.success ? Colors.green : Colors.red,
+      ),
+    );
   }
 
   Future<void> _downloadPythonCode() async {
     final code = await _getPythonCode();
-    if (code.isEmpty) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No code to download'),
-            backgroundColor: Colors.orange,
-          ),
-        );
+    if (!validatePythonCode(code)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No code to download'),
+          backgroundColor: Colors.orange,
+        ),
+      );
       return;
     }
-    await DownloadHelper.downloadPythonCode(context, code);
+    if (!mounted) return;
+    await DownloadHelper.downloadPythonCode(context, sanitizePythonCode(code));
   }
 
   Future<void> _sharePythonCode() async {
     final code = await _getPythonCode();
     if (code.isEmpty) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No code to share'),
-            backgroundColor: Colors.orange,
-          ),
-        );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No code to share'),
+          backgroundColor: Colors.orange,
+        ),
+      );
       return;
     }
     await Share.share(code, subject: 'Xploria Python Code');
@@ -231,6 +241,7 @@ class _PxtEditorScreenState extends State<PxtEditorScreen> {
             icon: const Icon(Icons.preview),
             onPressed: () async {
               final code = await _getPythonCode();
+              if (!mounted) return;
               _showCodeDialog(code);
             },
           ),

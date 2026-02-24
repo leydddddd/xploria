@@ -37,6 +37,8 @@ dependencies:
 
   # WebView for embedding PXT visual programming editor
   webview_flutter: ^4.10.0
+  webview_flutter_android: ^4.10.0
+  # webview_flutter_wkwebview: ^4.10.0  # removed -- not available for current webview version
 
   # HTTP client for uploading Python files to server
   http: ^1.2.2
