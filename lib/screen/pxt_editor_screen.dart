@@ -125,25 +125,31 @@ class _PxtEditorScreenState extends State<PxtEditorScreen> {
       return;
     }
 
-    final sanitized = sanitizePythonCode(code);
-    final result = await _uploadService.uploadPythonCode(
-      pythonCode: sanitized,
-      filename: 'program_${DateTime.now().millisecondsSinceEpoch}.py',
-    );
-    setState(() {
-      _isUploading = false;
-    });
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.success
-              ? 'Upload successful'
-              : 'Upload failed: ${result.message}',
+    try {
+      final sanitized = sanitizePythonCode(code);
+      final result = await _uploadService.uploadPythonCode(
+        pythonCode: sanitized,
+        filename: 'program_${DateTime.now().millisecondsSinceEpoch}.py',
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.success
+                ? 'Upload successful'
+                : 'Upload failed: ${result.message}',
+          ),
+          backgroundColor: result.success ? Colors.green : Colors.red,
         ),
-        backgroundColor: result.success ? Colors.green : Colors.red,
-      ),
-    );
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+        });
+      }
+    }
   }
 
   Future<void> _downloadPythonCode() async {

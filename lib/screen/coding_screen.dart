@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../function/js_bridge.dart';
+import '../function/python_syntax_checker.dart';
 import '../function/upload_service.dart';
 import '../function/download_helper.dart';
 
@@ -20,6 +21,7 @@ class _CodingScreenState extends State<CodingScreen> {
   bool _isVisualProgramming = true; // true = visual, false = Python CODE
   String _currentPythonCode = '';
   bool _isUploading = false;
+  bool _isCheckingSyntax = false;
 
   @override
   void initState() {
@@ -116,24 +118,26 @@ class _CodingScreenState extends State<CodingScreen> {
                 Text(
                   'WebView is not supported on web platform.',
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: Colors.grey,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(color: Colors.grey),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'Please run this app on Android, iOS, Windows, macOS, or Linux to use the visual code editor.',
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.grey,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
                 ),
                 const SizedBox(height: 32),
                 FilledButton.icon(
                   onPressed: () {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Code editor available on mobile/desktop platforms'),
+                        content: Text(
+                          'Code editor available on mobile/desktop platforms',
+                        ),
                       ),
                     );
                   },
@@ -183,6 +187,18 @@ class _CodingScreenState extends State<CodingScreen> {
             icon: const Icon(Icons.save_outlined),
             tooltip: 'Save',
           ),
+          // Syntax check button
+          IconButton.filled(
+            onPressed: _isCheckingSyntax ? null : _checkSyntax,
+            icon: _isCheckingSyntax
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.spellcheck),
+            tooltip: 'Check syntax',
+          ),
           // Run Button
           IconButton.filled(
             onPressed: _runCode,
@@ -194,10 +210,10 @@ class _CodingScreenState extends State<CodingScreen> {
             onPressed: _isUploading ? null : _uploadCode,
             icon: _isUploading
                 ? const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(Icons.cloud_upload_outlined),
             tooltip: 'Upload',
           ),
@@ -219,14 +235,12 @@ class _CodingScreenState extends State<CodingScreen> {
           'generatePythonCode()',
         );
         String code = '';
-        if (result != null) {
-          code = result.toString();
-          // strip surrounding quotes if present
-          if (code.length >= 2 &&
-              ((code.startsWith('"') && code.endsWith('"')) ||
-                  (code.startsWith("'") && code.endsWith("'")))) {
-            code = code.substring(1, code.length - 1);
-          }
+        code = result.toString();
+        // strip surrounding quotes if present
+        if (code.length >= 2 &&
+            ((code.startsWith('"') && code.endsWith('"')) ||
+                (code.startsWith("'") && code.endsWith("'")))) {
+          code = code.substring(1, code.length - 1);
         }
         if (!mounted) return;
         setState(() {
@@ -283,12 +297,12 @@ class _CodingScreenState extends State<CodingScreen> {
           child: widget.enableWebView && !kIsWeb
               ? WebViewWidget(controller: _controller)
               : Container(
-            alignment: Alignment.center,
-            child: Text(
-              'Editor disabled (test mode)',
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-            ),
-          ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'Editor disabled (test mode)',
+                    style: TextStyle(color: colorScheme.onSurfaceVariant),
+                  ),
+                ),
         ),
         // Right: Device Preview
         Container(
@@ -403,6 +417,75 @@ class _CodingScreenState extends State<CodingScreen> {
     );
   }
 
+  Future<void> _checkSyntax() async {
+    if (!validatePythonCode(_currentPythonCode)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No code to check'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isCheckingSyntax = true;
+    });
+
+    try {
+      final result = await checkPythonSyntax(_currentPythonCode);
+      if (!mounted) return;
+
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(result.success ? 'Syntax OK' : 'Syntax Error'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(result.message),
+                if (result.stdout != null &&
+                    result.stdout!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  const Text('stdout:'),
+                  SelectableText(result.stdout!),
+                ],
+                if (result.stderr != null &&
+                    result.stderr!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  const Text('stderr:'),
+                  SelectableText(result.stderr!),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Syntax check failed: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCheckingSyntax = false;
+        });
+      }
+    }
+  }
+
   Future<void> _uploadCode() async {
     if (!validatePythonCode(_currentPythonCode)) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -425,13 +508,24 @@ class _CodingScreenState extends State<CodingScreen> {
         pythonCode: sanitized,
       );
 
-      if (result.success && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Code uploaded successfully!'),
-            backgroundColor: Colors.green,
-          ),
-        );
+      if (mounted) {
+        if (result.success) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Code uploaded successfully!'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Upload: ${result.message}'),
+              backgroundColor: Colors.orange,
+              duration: const Duration(seconds: 4),
+            ),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {

@@ -63,11 +63,25 @@ xplorias/
    flutter pub get
    ```
 
-3. **Configure API endpoint**:
-   Edit `lib/config.dart` and update `apiBaseUrl` with your server URL:
+3. **Configure API endpoint or local simulation folder**:
+   Edit `lib/config.dart` and update `apiBaseUrl` with your server URL, or use a local folder path for VirtualBox-based Raspberry OS simulation.
+
+   For remote upload:
 
    ```dart
    static const String apiBaseUrl = 'https://your-api-server.com/upload';
+   ```
+
+   For local simulation using a shared folder mounted into VirtualBox:
+
+   ```dart
+   static const String apiBaseUrl = 'file:///C:/Users/Shared/RaspberryUploads';
+   ```
+
+   Alternatively, leave `apiBaseUrl` unchanged and set `raspberryOsSharedDirectory` to a local path:
+
+   ```dart
+   static const String raspberryOsSharedDirectory = 'C:/Users/Shared/RaspberryUploads';
    ```
 
 4. **Run the app**:

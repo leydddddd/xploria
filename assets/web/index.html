@@ -701,6 +701,165 @@ def read_ultrasonic(pin):
             "import RPi.GPIO as GPIO";
           return ["GPIO.input(27) == GPIO.HIGH", Blockly.Python.ORDER_ATOMIC];
         };
+
+        // Override standard Blockly Python generators to fix syntax issues
+        Blockly.Python["controls_repeat_ext"] = function (block) {
+          var repeats =
+            Blockly.Python.valueToCode(
+              block,
+              "TIMES",
+              Blockly.Python.ORDER_NONE,
+            ) || "0";
+          var branch = Blockly.Python.statementToCode(block, "DO");
+          branch = Blockly.Python.addLoopTrap(branch, block);
+          var loopVar = Blockly.Python.variableDB_.getDistinctName(
+            "count",
+            Blockly.VARIABLE_CATEGORY_NAME,
+          );
+          var code =
+            "for " + loopVar + " in range(" + repeats + "):\n" + branch;
+          return code;
+        };
+
+        Blockly.Python["controls_whileUntil"] = function (block) {
+          var until = block.getFieldValue("MODE") == "UNTIL";
+          var argument0 =
+            Blockly.Python.valueToCode(
+              block,
+              "BOOL",
+              Blockly.Python.ORDER_NONE,
+            ) || "False";
+          var branch = Blockly.Python.statementToCode(block, "DO");
+          branch = Blockly.Python.addLoopTrap(branch, block);
+          if (until) {
+            argument0 = "not " + argument0;
+          }
+          var code = "while " + argument0 + ":\n" + branch;
+          return code;
+        };
+
+        Blockly.Python["controls_for"] = function (block) {
+          var variable0 = Blockly.Python.variableDB_.getName(
+            block.getFieldValue("VAR"),
+            Blockly.VARIABLE_CATEGORY_NAME,
+          );
+          var argument0 =
+            Blockly.Python.valueToCode(
+              block,
+              "FROM",
+              Blockly.Python.ORDER_NONE,
+            ) || "0";
+          var argument1 =
+            Blockly.Python.valueToCode(
+              block,
+              "TO",
+              Blockly.Python.ORDER_NONE,
+            ) || "0";
+          var increment =
+            Blockly.Python.valueToCode(
+              block,
+              "BY",
+              Blockly.Python.ORDER_NONE,
+            ) || "1";
+          var branch = Blockly.Python.statementToCode(block, "DO");
+          branch = Blockly.Python.addLoopTrap(branch, block);
+
+          var code = "";
+          if (Blockly.isNumber(increment) && Math.abs(increment) == 1) {
+            // Simple case with increment of 1 or -1
+            if (increment == 1) {
+              code =
+                "for " +
+                variable0 +
+                " in range(" +
+                argument0 +
+                ", " +
+                argument1 +
+                " + 1):\n" +
+                branch;
+            } else {
+              code =
+                "for " +
+                variable0 +
+                " in range(" +
+                argument0 +
+                ", " +
+                argument1 +
+                " - 1, -1):\n" +
+                branch;
+            }
+          } else {
+            // General case with any increment
+            Blockly.Python.definitions_["import_range"] =
+              "from range import range";
+            code = variable0 + " = " + argument0 + "\n";
+            code +=
+              "while (" +
+              variable0 +
+              " <= " +
+              argument1 +
+              ") if (" +
+              increment +
+              " > 0) else (" +
+              variable0 +
+              " >= " +
+              argument1 +
+              "):\n";
+            code += Blockly.Python.INDENT + branch;
+            code +=
+              Blockly.Python.INDENT + variable0 + " += " + increment + "\n";
+          }
+          return code;
+        };
+
+        Blockly.Python["text_print"] = function (block) {
+          var msg =
+            Blockly.Python.valueToCode(
+              block,
+              "TEXT",
+              Blockly.Python.ORDER_NONE,
+            ) || "''";
+          return "print(" + msg + ")\n";
+        };
+
+        Blockly.Python["variables_set"] = function (block) {
+          var argument0 =
+            Blockly.Python.valueToCode(
+              block,
+              "VALUE",
+              Blockly.Python.ORDER_NONE,
+            ) || "0";
+          var varName = Blockly.Python.variableDB_.getName(
+            block.getFieldValue("VAR"),
+            Blockly.VARIABLE_CATEGORY_NAME,
+          );
+          return varName + " = " + argument0 + "\n";
+        };
+
+        Blockly.Python["variables_get"] = function (block) {
+          var code = Blockly.Python.variableDB_.getName(
+            block.getFieldValue("VAR"),
+            Blockly.VARIABLE_CATEGORY_NAME,
+          );
+          return [code, Blockly.Python.ORDER_ATOMIC];
+        };
+
+        Blockly.Python["math_arithmetic"] = function (block) {
+          var OPERATORS = {
+            ADD: [" + ", Blockly.Python.ORDER_ADDITIVE],
+            MINUS: [" - ", Blockly.Python.ORDER_ADDITIVE],
+            MULTIPLY: [" * ", Blockly.Python.ORDER_MULTIPLICATIVE],
+            DIVIDE: [" / ", Blockly.Python.ORDER_MULTIPLICATIVE],
+            POWER: [" ** ", Blockly.Python.ORDER_EXPONENTIATION],
+          };
+          var tuple = OPERATORS[block.getFieldValue("OP")];
+          var operator = tuple[0];
+          var order = tuple[1];
+          var argument0 = Blockly.Python.valueToCode(block, "A", order) || "0";
+          var argument1 = Blockly.Python.valueToCode(block, "B", order) || "0";
+          var code = argument0 + operator + argument1;
+          return [code, order];
+        };
       }
 
       // Wait for all scripts to load then initialize
